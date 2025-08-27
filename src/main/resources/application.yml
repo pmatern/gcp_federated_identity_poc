@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: service-demo
+  threads:
+    virtual:
+      enabled: true
+  cloud:
+    gcp:
+      project-id: ${GCP_PROJECT_ID:my-project}
+      spanner:
+        instance-id: ${SPANNER_INSTANCE_ID:my-instance}
+        database: ${SPANNER_DATABASE:my-database}
+        create-interleaved-table-ddl-on-delete-cascade: true
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,beans,env
+  endpoint:
+    health:
+      show-details: always
+    metrics:
+      enabled: true
+    prometheus:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests: 0.5, 0.95, 0.99
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  level:
+    com.example.servicedemo: INFO
+    com.google.cloud: INFO
+    org.springframework.cloud.gcp: INFO
+  pattern:
+    console: '%d{ISO8601} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n'
+    file: '%d{ISO8601} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n'
+  file:
+    name: logs/service-demo.log
+
+app:
+  customer-join:
+    base-url: ${CUSTOMER_JOIN_BASE_URL:http://localhost:9090}
+
+jwt:
+  svid:
+    target-audience: ${JWT_SVID_TARGET_AUDIENCE:https://your-target-service}
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: Spring Cloud GCP Service Demo Application
+    version: 0.0.1-SNAPSHOT

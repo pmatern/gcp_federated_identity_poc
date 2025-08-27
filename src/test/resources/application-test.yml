@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: service-demo-test
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      prometheus:
+        enabled: false
+
+logging:
+  level:
+    com.example.servicedemo: DEBUG
+    org.springframework.web: INFO
+    org.springframework.security: INFO
+  pattern:
+    console: '%d{ISO8601} [%thread] %-5level %logger{36} - %msg%n'
+
+app:
+  customer-join:
+    base-url: http://localhost:9090
+
+jwt:
+  svid:
+    target-audience: https://test-service
