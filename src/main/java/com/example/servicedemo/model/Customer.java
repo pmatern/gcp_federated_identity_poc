@@ -1,8 +1,5 @@
 package com.example.servicedemo.model;
 
-import com.google.cloud.spring.data.spanner.core.mapping.Column;
-import com.google.cloud.spring.data.spanner.core.mapping.PrimaryKey;
-import com.google.cloud.spring.data.spanner.core.mapping.Table;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -12,11 +9,11 @@ import java.util.Objects;
 
 /**
  * Entity representing a customer in the system.
- * 
- * <p>This class maps to the 'customers' table in Google Cloud Spanner and includes
+ *
+ * <p>This class represents customer data stored in-memory and includes
  * comprehensive validation annotations for data integrity. It provides a complete
  * representation of customer data with proper encapsulation and utility methods.</p>
- * 
+ *
  * <p>The customer entity supports:</p>
  * <ul>
  *   <li>Unique identification via customer ID</li>
@@ -24,45 +21,35 @@ import java.util.Objects;
  *   <li>Automatic timestamp management for audit trails</li>
  *   <li>Integration with external join services via join identifier</li>
  * </ul>
- * 
+ *
  * @author Service Demo Team
  * @version 1.0
  * @since 1.0
  */
-@Table(name = "customers")
 public class Customer {
 
-    @PrimaryKey
-    @Column(name = "customer_id")
     private String customerId;
 
-    @Column(name = "first_name")
     @NotBlank(message = "First name is required")
     @Size(max = 50, message = "First name must not exceed 50 characters")
     private String firstName;
 
-    @Column(name = "last_name")
     @NotBlank(message = "Last name is required")
     @Size(max = 50, message = "Last name must not exceed 50 characters")
     private String lastName;
 
-    @Column(name = "email")
     @NotBlank(message = "Email is required")
     @Email(message = "Email should be valid")
     @Size(max = 100, message = "Email must not exceed 100 characters")
     private String email;
 
-    @Column(name = "phone_number")
     @Size(max = 20, message = "Phone number must not exceed 20 characters")
     private String phoneNumber;
 
-    @Column(name = "created_at")
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    @Column(name = "join_identifier")
     private String joinIdentifier;
 
     /**

@@ -5,7 +5,7 @@ import com.example.servicedemo.exception.CustomerAlreadyExistsException;
 import com.example.servicedemo.exception.CustomerNotFoundException;
 import com.example.servicedemo.metrics.CustomerMetrics;
 import com.example.servicedemo.model.Customer;
-import com.example.servicedemo.repository.CustomerRepository;
+import com.example.servicedemo.repository.CustomerRepositoryInterface;
 import io.micrometer.core.instrument.Timer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +42,7 @@ import static org.mockito.Mockito.*;
 class CustomerServiceTest {
 
     @Mock
-    private CustomerRepository customerRepository;
+    private CustomerRepositoryInterface customerRepository;
 
     @Mock
     private CustomerJoinClient customerJoinClient;

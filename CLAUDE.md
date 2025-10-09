@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a production-grade Spring Boot 3.3.5 application demonstrating Google Cloud Spanner integration with comprehensive observability features. It implements a Customer management REST API with full CRUD operations, using Spring Cloud GCP 5.6.1 for Spanner connectivity and Java 21 virtual threads for improved concurrency.
+This is a production-grade Spring Boot 3.3.5 application demonstrating a Customer management REST API with comprehensive observability features. It implements full CRUD operations using an in-memory data structure (ConcurrentHashMap) for thread-safe storage, and Java 21 virtual threads for improved concurrency.
 
 ## Build and Development Commands
 
@@ -37,53 +37,78 @@ mvn spring-boot:run
 # API endpoints: /api/customers/*
 ```
 
+### Deploying to Cloud Run
+```bash
+# Deploy to Google Cloud Run with automatic service account setup
+./deploy-to-cloud-run.sh YOUR_PROJECT_ID us-central1
+
+# The script will:
+# - Create a dedicated service account (service-demo-sa)
+# - Assign IAM roles for Google Cloud Workload Identity authentication
+# - Build and deploy the container to Cloud Run
+# - Configure Google Cloud Workload Identity with the service's identity
+
+# See DEPLOYMENT.md for detailed deployment documentation
+```
+
+### Deploying to GKE
+```bash
+# Deploy to Google Kubernetes Engine with Workload Identity
+./deploy-to-gke.sh YOUR_PROJECT_ID us-central1 service-demo-cluster
+
+# The script will:
+# - Create or verify GKE cluster with Workload Identity enabled
+# - Create a dedicated service account (service-demo-sa)
+# - Assign IAM roles for Google Cloud Workload Identity authentication
+# - Build and deploy the container to GKE
+# - Set up Workload Identity binding
+# - Deploy as an internal VPC service (ClusterIP)
+
+# See DEPLOYMENT_GKE.md for detailed GKE deployment documentation
+```
+
 ## Architecture Overview
 
 The application follows a clean layered architecture:
 
 ### Package Structure (`com.example.servicedemo`)
-- **model/**: Spanner entity classes with validation annotations (`Customer.java`)
-- **repository/**: Data access layer extending `SpannerRepository` with custom queries
-- **service/**: Business logic with metrics instrumentation and transaction management
+- **model/**: Entity classes with validation annotations (`Customer.java`)
+- **repository/**: Data access layer using in-memory storage (ConcurrentHashMap) with custom queries
+- **service/**: Business logic with metrics instrumentation
 - **controller/**: REST endpoints with comprehensive error handling and validation
-- **config/**: Configuration classes for metrics, RestClient with JWT-SVID authentication, and Tomcat virtual threads
-- **security/**: JWT-SVID service for GKE workload identity authentication
+- **config/**: Configuration classes for metrics, RestClient with Google Cloud Workload Identity authentication, and Tomcat virtual threads
+- **security/**: Google Cloud Workload Identity service for GKE workload identity authentication
 - **client/**: External service clients with automatic JWT authentication
 - **exception/**: Global exception handling with structured error responses
 
 ### Key Components
 
-**CustomerService**: 
-- Business logic with `@Transactional` support
+**CustomerService**:
+- Business logic with comprehensive validation
 - Custom Micrometer metrics (customers.created, customers.updated, customers.deleted)
 - Manual Timer.Sample instrumentation for performance monitoring
 - UUID generation for customer IDs
 - Integration with CustomerJoinClient for external service calls
 
-**CustomerController**: 
+**CustomerController**:
 - RESTful endpoints following REST conventions
 - Input validation using Bean Validation (`@Valid`)
 - Comprehensive error handling with appropriate HTTP status codes
 - CORS enabled for cross-origin requests
 
-**CustomerRepository**: 
-- Extends `SpannerRepository<Customer, String>`
-- Custom `@Query` annotations for complex queries
-- Methods for email-based searches and customer counting
+**InMemoryCustomerRepository**:
+- Thread-safe in-memory storage using `ConcurrentHashMap<String, Customer>`
+- Implements `CustomerRepositoryInterface` with all CRUD operations
+- Methods for email-based searches, pattern matching, and customer counting
+- Stream-based query implementations for filtering and sorting
 
 ## Configuration Files
 
 ### application.yml
-- **GCP Configuration**: Project ID, Spanner instance, and database settings via environment variables
 - **Virtual Threads**: Enabled for improved concurrency (`spring.threads.virtual.enabled: true`)
 - **Observability**: Actuator endpoints exposed (health, metrics, prometheus)
 - **Logging**: Structured logging with trace/span IDs for distributed tracing
-
-### Database Schema (schema.sql)
-- `customers` table with UUID primary key
-- Unique index on email field
-- Index on last_name for efficient queries
-- Spanner-specific features like commit timestamps
+- **External Services**: CustomerJoinClient base URL and Google Cloud Workload Identity configuration
 
 ## API Endpoints
 
@@ -103,18 +128,16 @@ The application follows a clean layered architecture:
 
 ## Environment Setup
 
-### Required Environment Variables
+### Optional Environment Variables
 ```bash
-export GCP_PROJECT_ID=your-project-id
-export SPANNER_INSTANCE_ID=your-instance-id  
-export SPANNER_DATABASE=your-database-name
-export GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json
+# Optional: Configure external CustomerJoinClient service
 export CUSTOMER_JOIN_BASE_URL=https://your-customerjoin-service
-export JWT_SVID_TARGET_AUDIENCE=https://your-target-service
+
+# Optional: Configure Google Cloud Workload Identity authentication for GKE
+export WORKLOAD_IDENTITY_TARGET_AUDIENCE=https://your-target-service
 ```
 
-### Database Setup
-Execute the DDL from `src/main/resources/schema.sql` in your Spanner database before running the application.
+No database setup is required - the application uses in-memory storage that is automatically initialized on startup.
 
 ## Development Notes
 
@@ -123,12 +146,12 @@ Execute the DDL from `src/main/resources/schema.sql` in your Spanner database be
 - Tomcat protocol handler configured with `newVirtualThreadPerTaskExecutor()`
 - AsyncTaskExecutor bean configured for virtual thread usage
 
-### JWT-SVID Authentication
-- **JwtSvidService**: Retrieves JWT identity tokens from GKE metadata service
+### Google Cloud Workload Identity Authentication
+- **WorkloadIdentityTokenService**: Retrieves JWT identity tokens from GKE metadata service
 - **Token Caching**: 50-minute cache with thread-safe read/write locks for performance
 - **Automatic Integration**: All RestClient instances automatically include JWT bearer tokens
 - **GKE Metadata Endpoint**: `http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity`
-- **Configuration**: Target audience configurable via `jwt.svid.target-audience` property
+- **Configuration**: Target audience configurable via `workload.identity.target-audience` property
 
 ### Metrics and Observability
 - Custom business metrics registered with MeterRegistry
@@ -144,8 +167,14 @@ Execute the DDL from `src/main/resources/schema.sql` in your Spanner database be
 ### Testing Strategy
 The application structure supports testing at multiple levels:
 - Unit tests for service layer business logic
-- Integration tests for repository layer with Spanner
+- Integration tests for repository layer with in-memory storage
 - Web layer tests for controller endpoints
+
+### In-Memory Storage
+- **Thread Safety**: ConcurrentHashMap ensures thread-safe operations
+- **Data Persistence**: Data is stored in memory and will be lost on application restart
+- **Performance**: Fast read/write operations with no network latency
+- **Limitations**: Not suitable for production use where data persistence is required
 
 ## Common Issues and Solutions
 
@@ -154,14 +183,13 @@ The application structure supports testing at multiple levels:
 - TimedAspect requires `@EnableAspectJAutoProxy` on main application class
 
 ### Runtime Issues
-- Spanner connection failures: Verify GCP credentials and environment variables
 - Virtual thread issues: Ensure Java 21 is being used
-- Transaction manager errors: Check Spring Cloud GCP version compatibility with Spring Boot
+- Memory issues: In-memory storage can grow unbounded, monitor heap usage
+- External service connectivity: Verify CustomerJoinClient base URL configuration
 
 ### Version Compatibility
-- Spring Boot 3.3.5 is compatible with Spring Cloud GCP 5.6.1
-- Avoid upgrading Spring Boot to 3.4+ without checking Spring Cloud GCP compatibility
 - Java 21 is required for virtual threads support
+- Spring Boot 3.3.5 used for latest features and stability
 
 ## Production Considerations
 
@@ -169,4 +197,5 @@ The application structure supports testing at multiple levels:
 - Configure appropriate log retention via `logback-spring.xml`
 - Monitor custom metrics: customers.created, customers.updated, customers.deleted
 - Set up appropriate health checks and alerts on `/actuator/health`
-- Consider connection pooling settings for high-load scenarios
+- **Important**: In-memory storage is not suitable for production - data will be lost on restart
+- Consider replacing InMemoryCustomerRepository with a persistent storage solution for production use

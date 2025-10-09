@@ -12,15 +12,15 @@ import java.time.temporal.ChronoUnit;
 import static org.assertj.core.api.Assertions.*;
 
 @ExtendWith(MockitoExtension.class)
-class JwtSvidServiceSimpleTest {
+class WorkloadIdentityTokenServiceTest {
 
-    private JwtSvidService jwtSvidService;
+    private WorkloadIdentityTokenService tokenService;
 
     private static final String TARGET_AUDIENCE = "https://test-service";
 
     @BeforeEach
     void setUp() {
-        jwtSvidService = new JwtSvidService(TARGET_AUDIENCE);
+        tokenService = new WorkloadIdentityTokenService(TARGET_AUDIENCE);
     }
 
     @Test
@@ -28,26 +28,26 @@ class JwtSvidServiceSimpleTest {
         // Since CachedToken is private and the actual implementation uses AtomicReference,
         // we can't easily test the internal state. Instead, let's test the public behavior.
         // The clearCache method should work without throwing exceptions.
-        
-        assertThatCode(() -> jwtSvidService.clearCache()).doesNotThrowAnyException();
-        
+
+        assertThatCode(() -> tokenService.clearCache()).doesNotThrowAnyException();
+
         // After clearing cache, subsequent calls should also work
-        assertThatCode(() -> jwtSvidService.clearCache()).doesNotThrowAnyException();
+        assertThatCode(() -> tokenService.clearCache()).doesNotThrowAnyException();
     }
 
     @Test
-    void shouldCreateJwtSvidException() {
+    void shouldCreateIdentityTokenException() {
         String message = "Test exception";
-        JwtSvidService.JwtSvidException exception = new JwtSvidService.JwtSvidException(message);
+        WorkloadIdentityTokenService.IdentityTokenException exception = new WorkloadIdentityTokenService.IdentityTokenException(message);
 
         assertThat(exception.getMessage()).isEqualTo(message);
     }
 
     @Test
-    void shouldCreateJwtSvidExceptionWithCause() {
+    void shouldCreateIdentityTokenExceptionWithCause() {
         String message = "Test exception";
         RuntimeException cause = new RuntimeException("Root cause");
-        JwtSvidService.JwtSvidException exception = new JwtSvidService.JwtSvidException(message, cause);
+        WorkloadIdentityTokenService.IdentityTokenException exception = new WorkloadIdentityTokenService.IdentityTokenException(message, cause);
 
         assertThat(exception.getMessage()).isEqualTo(message);
         assertThat(exception.getCause()).isEqualTo(cause);

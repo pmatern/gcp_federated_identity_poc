@@ -5,13 +5,12 @@ import com.example.servicedemo.exception.CustomerAlreadyExistsException;
 import com.example.servicedemo.exception.CustomerNotFoundException;
 import com.example.servicedemo.metrics.CustomerMetrics;
 import com.example.servicedemo.model.Customer;
-import com.example.servicedemo.repository.CustomerRepository;
+import com.example.servicedemo.repository.CustomerRepositoryInterface;
 import com.example.servicedemo.metrics.CustomerMetrics.OperationType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,10 +20,10 @@ import java.util.UUID;
 
 /**
  * Service class for customer business operations.
- * 
+ *
  * <p>This service provides comprehensive customer management capabilities including
  * CRUD operations, validation, and integration with external services. All operations
- * are transactional and include comprehensive metrics collection.</p>
+ * include comprehensive metrics collection.</p>
  * 
  * <p>Key features:</p>
  * <ul>
@@ -41,12 +40,11 @@ import java.util.UUID;
  * @since 1.0
  */
 @Service
-@Transactional
 public class CustomerService {
 
     private static final Logger logger = LoggerFactory.getLogger(CustomerService.class);
 
-    private final CustomerRepository customerRepository;
+    private final CustomerRepositoryInterface customerRepository;
     private final CustomerJoinClient customerJoinClient;
     private final CustomerMetrics customerMetrics;
 
@@ -58,7 +56,7 @@ public class CustomerService {
      * @param customerMetrics metrics collection service
      */
     @Autowired
-    public CustomerService(CustomerRepository customerRepository, 
+    public CustomerService(CustomerRepositoryInterface customerRepository,
                          CustomerJoinClient customerJoinClient,
                          CustomerMetrics customerMetrics) {
         this.customerRepository = customerRepository;
