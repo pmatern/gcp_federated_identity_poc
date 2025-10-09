@@ -10,7 +10,11 @@
 # 4. Builds the container image using Cloud Build
 # 5. Sets up Kubernetes namespace and service accounts
 # 6. Configures Workload Identity binding
-# 7. Deploys the application to GKE with internal VPC access
+# 7. Creates firewall rule for Internal Load Balancer health checks
+# 8. Deploys the application to GKE with Internal Load Balancer (ILB)
+#
+# The service is exposed via an Internal Load Balancer, making it accessible
+# from any resource within the VPC (not just the cluster).
 #
 # Usage:
 #   ./deploy-to-gke.sh [PROJECT_ID] [REGION] [CLUSTER_NAME]
@@ -127,6 +131,22 @@ else
         --addons=HorizontalPodAutoscaling,HttpLoadBalancing,GcePersistentDiskCsiDriver
 
     log_success "GKE cluster created: $CLUSTER_NAME"
+fi
+
+# Create firewall rule for ILB health checks
+log_info "Creating firewall rule for Internal Load Balancer health checks..."
+if gcloud compute firewall-rules describe allow-ilb-health-checks --project="$PROJECT_ID" &>/dev/null; then
+    log_warning "Firewall rule already exists: allow-ilb-health-checks"
+else
+    gcloud compute firewall-rules create allow-ilb-health-checks \
+        --network=default \
+        --action=allow \
+        --direction=ingress \
+        --source-ranges=35.191.0.0/16,130.211.0.0/22 \
+        --rules=tcp:8080 \
+        --project="$PROJECT_ID"
+
+    log_success "Firewall rule created: allow-ilb-health-checks"
 fi
 
 # Get cluster credentials
@@ -269,7 +289,22 @@ kubectl wait --for=condition=available --timeout=300s \
 log_success "Deployment is ready"
 
 # Get service information
-SERVICE_IP=$(kubectl get service $SERVICE_NAME -n $NAMESPACE -o jsonpath='{.spec.clusterIP}')
+log_info "Waiting for Internal Load Balancer IP to be assigned..."
+for i in {1..30}; do
+    ILB_IP=$(kubectl get service $SERVICE_NAME -n $NAMESPACE -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || echo "")
+    if [ -n "$ILB_IP" ]; then
+        break
+    fi
+    log_info "  Waiting for ILB IP (attempt $i/30)..."
+    sleep 10
+done
+
+if [ -z "$ILB_IP" ]; then
+    log_error "Failed to retrieve Internal Load Balancer IP after 5 minutes"
+    log_warning "You can check the status with: kubectl get service $SERVICE_NAME -n $NAMESPACE"
+    ILB_IP="<pending>"
+fi
+
 SERVICE_PORT=$(kubectl get service $SERVICE_NAME -n $NAMESPACE -o jsonpath='{.spec.ports[0].port}')
 
 # Display service information
@@ -286,9 +321,10 @@ echo ""
 echo "Service Details:"
 echo "  Name:            $SERVICE_NAME"
 echo "  Namespace:       $NAMESPACE"
-echo "  Cluster IP:      $SERVICE_IP"
+echo "  Service Type:    Internal Load Balancer"
+echo "  Internal IP:     $ILB_IP"
 echo "  Port:            $SERVICE_PORT"
-echo "  Service URL:     http://${SERVICE_IP}:${SERVICE_PORT}"
+echo "  Service URL:     http://${ILB_IP}:${SERVICE_PORT}"
 echo ""
 echo "Identity Configuration:"
 echo "  GCP Service Account:        $GCP_SERVICE_ACCOUNT_EMAIL"
@@ -301,19 +337,21 @@ else
     echo "  Target Audience:            Using application default"
 fi
 echo ""
-echo "API Endpoints (from within cluster):"
-echo "  Health Check:    http://${SERVICE_IP}:${SERVICE_PORT}/actuator/health"
-echo "  Metrics:         http://${SERVICE_IP}:${SERVICE_PORT}/actuator/metrics"
-echo "  Prometheus:      http://${SERVICE_IP}:${SERVICE_PORT}/actuator/prometheus"
-echo "  Create Customer: POST http://${SERVICE_IP}:${SERVICE_PORT}/api/customers"
-echo "  List Customers:  GET http://${SERVICE_IP}:${SERVICE_PORT}/api/customers"
+echo "API Endpoints (accessible from VPC):"
+echo "  Health Check:    http://${ILB_IP}:${SERVICE_PORT}/actuator/health"
+echo "  Metrics:         http://${ILB_IP}:${SERVICE_PORT}/actuator/metrics"
+echo "  Prometheus:      http://${ILB_IP}:${SERVICE_PORT}/actuator/prometheus"
+echo "  Create Customer: POST http://${ILB_IP}:${SERVICE_PORT}/api/customers"
+echo "  List Customers:  GET http://${ILB_IP}:${SERVICE_PORT}/api/customers"
 echo ""
-echo "Testing the deployment (from a pod in the cluster):"
-echo "  # Create a test pod"
+echo "Testing the deployment (from any VM in the VPC):"
+echo "  # The Internal Load Balancer is accessible from any resource in the VPC"
+echo "  curl http://${ILB_IP}:${SERVICE_PORT}/actuator/health"
+echo ""
+echo "Testing from a pod in the cluster:"
 echo "  kubectl run -it --rm test-pod --image=curlimages/curl:latest --restart=Never -n $NAMESPACE -- sh"
-echo ""
-echo "  # Inside the pod, run:"
-echo "  curl http://${SERVICE_IP}:${SERVICE_PORT}/actuator/health"
+echo "  # Inside the pod:"
+echo "  curl http://${ILB_IP}:${SERVICE_PORT}/actuator/health"
 echo ""
 echo "To view logs:"
 echo "  kubectl logs -f deployment/$SERVICE_NAME -n $NAMESPACE"
